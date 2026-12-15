@@ -1,6 +1,9 @@
+import hashlib
+from typing import Literal
+
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
-from typing import Literal
+from pydantic import BaseModel
 
 app = FastAPI()
 
@@ -14,6 +17,10 @@ welcome_messages = {
     "it": "Benvenuta, Cristina Candales Hermida!",
     "pt": "Bem-vinda, Cristina Candales Hermida!",
 }
+
+
+class TextInput(BaseModel):
+    text: str
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -43,6 +50,42 @@ def welcome(language: Language = "es"):
 
             <button type="submit">Cambiar / Change</button>
         </form>
+
+        <form id="checksum-form">
+            <label for="checksum-text">Texto para calcular SHA-256:</label>
+            <input id="checksum-text" name="text" type="text" required>
+            <button type="submit">Generar checksum</button>
+        </form>
+        <p id="checksum-result" aria-live="polite"></p>
+
+        <script>
+            document.getElementById("checksum-form").addEventListener("submit", async (event) => {{
+                event.preventDefault();
+                const result = document.getElementById("checksum-result");
+                result.textContent = "Calculando...";
+
+                try {{
+                    const response = await fetch("/checksum", {{
+                        method: "POST",
+                        headers: {{ "Content-Type": "application/json" }},
+                        body: JSON.stringify({{ text: document.getElementById("checksum-text").value }})
+                    }});
+                    const data = await response.json();
+                    if (!response.ok) {{
+                        throw new Error(data.detail || "No se pudo calcular el checksum.");
+                    }}
+                    result.textContent = data.checksum;
+                }} catch (error) {{
+                    result.textContent = "Error: " + error.message;
+                }}
+            }});
+        </script>
     </body>
     </html>
     """
+
+
+@app.post("/checksum")
+def generate_checksum(payload: TextInput):
+    checksum = hashlib.sha256(payload.text.encode("utf-8")).hexdigest()
+    return {"checksum": checksum}
